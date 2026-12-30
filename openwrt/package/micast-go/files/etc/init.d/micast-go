@@ -1,0 +1,138 @@
+#!/bin/sh /etc/rc.common
+# MiCast Go — 小米音箱 DLNA / AirPlay 投送服务 (OpenWrt 25.12 procd)
+
+USE_PROCD=1
+START=90
+STOP=10
+
+PROG=/usr/bin/micast-go
+RUNTIME_DIR=/var/run/micast-go
+RUNTIME_FILE="$RUNTIME_DIR/runtime.json"
+PID_FILE=/var/run/micast-go.pid
+
+json_escape() {
+	printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+# 从 netifd 读取逻辑接口的 IPv4 地址，失败则退回静态配置。
+lan_ip_for() {
+	local iface="$1" ip=""
+
+	ip="$(ubus call "network.interface.$iface" status 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null)"
+	[ -n "$ip" ] || ip="$(uci -q get "network.$iface.ipaddr" 2>/dev/null)"
+	ip="${ip%%/*}"
+	case "$ip" in
+		''|*[!0-9.]*) echo "" ;;
+		*) echo "$ip" ;;
+	esac
+}
+
+# 通配监听地址时，ctl 通过回环地址访问本机管理接口。
+ctl_addr_for() {
+	local listen="$1" host port
+
+	host="${listen%:*}"
+	port="${listen##*:}"
+	case "$host" in
+		''|0.0.0.0|'::'|'[::]'|'*') host=127.0.0.1 ;;
+	esac
+	echo "$host:$port"
+}
+
+# 清理上次异常退出（例如 OOM 被 kill）遗留的媒体临时文件，避免继续占用内存/存储。
+cleanup_media_cache() {
+	local dir="$1" f
+
+	[ -n "$dir" ] && [ "$dir" != "/" ] && [ -d "$dir" ] || return 0
+	for f in "$dir"/media-* "$dir"/*/media-*; do
+		[ -f "$f" ] && rm -f "$f"
+	done
+}
+
+start_service() {
+	config_load micast-go
+
+	local enabled iface data_dir cache_dir ffmpeg listen airplay_listen advertise_ip log_file gomemlimit
+	config_get_bool enabled main enabled 1
+	[ "$enabled" = "1" ] || return 0
+
+	config_get iface main interface 'lan'
+	config_get data_dir main data_dir '/etc/micast-go'
+	config_get cache_dir main cache_dir '/tmp/micast-go/cache'
+	config_get ffmpeg main ffmpeg '/usr/libexec/micast-go/ffmpeg'
+	config_get listen main listen '0.0.0.0:42310'
+	config_get airplay_listen main airplay_listen '0.0.0.0:42510'
+	config_get advertise_ip main advertise_ip ''
+	config_get log_file main log_file '/var/log/micast-go.log'
+	config_get gomemlimit main gomemlimit '24MiB'
+
+	if [ ! -x "$PROG" ]; then
+		logger -t micast-go -p daemon.err "未找到 $PROG"
+		return 1
+	fi
+	if [ ! -x "$ffmpeg" ]; then
+		logger -t micast-go -p daemon.err "未找到音频运行时 $ffmpeg"
+		return 1
+	fi
+
+	if [ -z "$advertise_ip" ]; then
+		advertise_ip="$(lan_ip_for "$iface")"
+	fi
+	if [ -z "$advertise_ip" ]; then
+		logger -t micast-go -p daemon.warn "接口 $iface 尚未获取 IPv4 地址，等待接口就绪后自动启动"
+		return 1
+	fi
+
+	mkdir -p "$data_dir" "$cache_dir" "$RUNTIME_DIR" "$(dirname "$log_file")"
+	chmod 0700 "$data_dir" 2>/dev/null
+	[ "$cache_dir" != "/" ] && cleanup_media_cache "$cache_dir"
+
+	local port="${listen##*:}"
+	local url="http://$advertise_ip:$port"
+	local ctl_addr="$(ctl_addr_for "$listen")"
+	# 运行时信息供 `micast-go ctl` 与 LuCI 读取，不包含任何凭据。
+	printf '{"addr":"%s","url":"%s","listen":"%s","airplay_listen":"%s","advertise_ip":"%s","interface":"%s","data_dir":"%s","cache_dir":"%s","ffmpeg":"%s","log_file":"%s"}\n' \
+		"$(json_escape "$ctl_addr")" \
+		"$(json_escape "$url")" \
+		"$(json_escape "$listen")" \
+		"$(json_escape "$airplay_listen")" \
+		"$(json_escape "$advertise_ip")" \
+		"$(json_escape "$iface")" \
+		"$(json_escape "$data_dir")" \
+		"$(json_escape "$cache_dir")" \
+		"$(json_escape "$ffmpeg")" \
+		"$(json_escape "$log_file")" > "$RUNTIME_FILE"
+
+	procd_open_instance
+	procd_set_param command "$PROG" \
+		--listen "$listen" \
+		--airplay-listen "$airplay_listen" \
+		--advertise-ip "$advertise_ip" \
+		--data-dir "$data_dir" \
+		--cache-dir "$cache_dir" \
+		--ffmpeg "$ffmpeg" \
+		--log-file "$log_file" \
+		--pid-file "$PID_FILE"
+	# GOGC=50 让 GC 更早回收；GOMEMLIMIT 给 Go 运行时设软上限，避免小内存设备被 OOM kill。
+	procd_set_param env "GOGC=50" "GOMEMLIMIT=$gomemlimit"
+	procd_set_param respawn 3600 5 0
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_set_param file /etc/config/micast-go
+	procd_close_instance
+}
+
+reload_service() {
+	stop
+	start
+}
+
+service_triggers() {
+	local iface
+	config_load micast-go
+	config_get iface main interface 'lan'
+
+	procd_add_reload_trigger 'micast-go'
+	# LAN 接口上线或地址变化后重新解析 advertise_ip 并重启服务
+	procd_add_interface_trigger 'interface.*' "$iface" /etc/init.d/micast-go reload
+}

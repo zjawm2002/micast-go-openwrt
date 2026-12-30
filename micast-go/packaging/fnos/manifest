@@ -1,0 +1,31 @@
+appname=micast-go
+version=0.1.2
+display_name=MiCast Go
+desc="""把手机和电脑里的声音，交给家里的小米音箱。
+
+📱 米家扫码连接，通过经典 AirPlay / DLNA 投送音频
+🔊 每台音箱独立入口，随时开启、关闭或加入全屋播放
+🏠 选择 MiCast Go，让加入全屋的音箱一起播放
+🎚 逐台调节音量、静音和延迟，不同音箱也能各播各的
+🎵 支持音频链接播放，提供 MP3、FLAC、WAV、PCM 输出
+🖼 匹配小米曲库，让带屏音箱显示歌曲信息
+🔐 管理密码按需开启，支持关闭和修改
+
+MiCast Go 专注单台音箱投送与全屋播放。
+MiCast 另提供立体声组合、均衡器、夜间模式和播放诊断，适合需要更多调音与组合功能的用户。两个应用可同时安装。
+
+了解 MiCast：https://github.com/DyMode/MiCast
+"""
+source=thirdparty
+platform=x86
+maintainer=Dy
+maintainer_url=https://github.com/DyMode/MiCast-Go
+distributor=DyMode
+distributor_url=https://github.com/DyMode/
+os_min_version=1.2.0602
+desktop_uidir=ui
+desktop_applaunchname=micast-go.main
+ctl_stop=true
+checkport=false
+disable_authorization_path=true
+changelog=0.1.2<br>【优化】图标外轮廓改为 n=3 超椭圆，四边切点贴边，更贴合飞牛桌面风格。<br>【优化】补齐 32–512 全套尺寸与 64px 加粗描边，修复高分屏马赛克。

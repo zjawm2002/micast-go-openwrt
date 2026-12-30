@@ -1,0 +1,29 @@
+{
+	"luci-app-micast-go": {
+		"description": "Grant access to MiCast Go status, speakers and playback control",
+		"read": {
+			"ubus": {
+				"luci.micast": [ "overview", "qr_image", "log" ]
+			},
+			"uci": [ "micast-go" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.micast": [
+					"qr_start",
+					"qr_poll",
+					"logout",
+					"refresh_devices",
+					"clear_devices",
+					"update_device",
+					"update_settings",
+					"control",
+					"password",
+					"service",
+					"log_clear"
+				]
+			},
+			"uci": [ "micast-go" ]
+		}
+	}
+}

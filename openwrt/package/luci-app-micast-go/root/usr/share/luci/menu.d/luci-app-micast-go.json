@@ -1,0 +1,38 @@
+{
+	"admin/services/micast-go": {
+		"title": "小米音箱投屏",
+		"order": 62,
+		"action": {
+			"type": "alias",
+			"path": "admin/services/micast-go/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-micast-go" ],
+			"uci": { "micast-go": true }
+		}
+	},
+	"admin/services/micast-go/overview": {
+		"title": "概览",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "micast-go/overview"
+		}
+	},
+	"admin/services/micast-go/settings": {
+		"title": "设置",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "micast-go/settings"
+		}
+	},
+	"admin/services/micast-go/log": {
+		"title": "日志",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "micast-go/log"
+		}
+	}
+}
